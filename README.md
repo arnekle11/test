@@ -28,3 +28,6 @@ Vsak posnetek se shrani v mapo `slike/`, da lahko preveriš, ali je kamera res g
 ## Omejitve
 - Barva na fotografiji je odvisna od svetlobe (sonce/senca, čas dneva), zato je rezultat približek.
 - Če je pred hišo drevo, avto ali ograja, ali če geokodiranje zgreši hišo, je barva lahko napačna – poglej shranjeno sliko.
+
+## Na claude.ai
+Različica za claude.ai (artifact) je v `artifact-barva-fasade.html`: https://claude.ai/artifact/7fXDrUMWHMT68oqRscnAUk
