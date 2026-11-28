@@ -1,0 +1,8 @@
+{
+  "name": "barva-fasade",
+  "version": "1.0.0",
+  "description": "Iz naslova po navodilih vmesnika 'Barva fasade' izda barvo fasade (hex).",
+  "main": "fasada.js",
+  "scripts": { "start": "node fasada.js" },
+  "dependencies": { "playwright": "^1.48.0" }
+}
