@@ -19,7 +19,6 @@ npx playwright install chromium
 ```
 node fasada.js "Slovenska cesta 50, Ljubljana"
 node fasada.js -f naslovi.txt                  # več naslovov, eden na vrstico
-node fasada.js --vidno "Slovenska cesta 50, Ljubljana"   # vidiš, kaj brskalnik dela
 node fasada.js --slika moj_posnetek.png "naslov"         # brez Google Maps, s svojo sliko
 ```
 
@@ -46,7 +45,10 @@ V mapi `rezultati/` za vsak naslov:
 Odpri povezavo, poglej fasado, nato posnetek (`*_streetview.png`) ročno prilepi v vmesnik
 (artefakt): dobiti moraš isto hex kodo, ki jo je izpisal program.
 
-## Opomba
+## Opombe
 
-Google Street View slik ne naloži v oblačnih strežnikih (pogled ostane črn – program to javi kot napako).
-Program zato zaženi na svojem računalniku.
+- Brskalnik se odpre **z oknom**: Google brskalniku brez okna (headless) ne da panorame in pogled ostane črn.
+  Na strežniku brez zaslona zaženi z `xvfb-run -a node fasada.js "naslov"`.
+- Upoštevajo se samo Googlovi Street View posnetki, ne 360° fotografije uporabnikov (npr. notranjost lokalov).
+- Če fasado zakrivajo drevesa ali avto, je barva lahko napačna – zato je v `rezultati/` vedno posnetek in povezava za preverjanje;
+  v vmesniku lahko klikneš drugo barvo iz palete ali na sliko.

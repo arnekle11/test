@@ -10,7 +10,10 @@
  * Uporaba:
  *   node fasada.js "Prešernov trg 1, Ljubljana"           # en naslov
  *   node fasada.js -f naslovi.txt                          # en naslov na vrstico
- *   node fasada.js --vidno "Prešernov trg 1, Ljubljana"   # okno brskalnika je vidno
+ *   node fasada.js --skrito "Prešernov trg 1, Ljubljana"  # brez okna (Google Street View tako pogosto ostane črn)
+ *
+ * Brskalnik se privzeto odpre z oknom, ker Google brskalniku brez okna (headless) ne da panorame.
+ * Na strežniku brez zaslona zaženi z:  xvfb-run -a node fasada.js "naslov"
  *   node fasada.js --slika posnetek.png "naslov"           # preskoči Google Maps, uporabi svojo sliko
  *
  * Rezultati gredo v mapo rezultati/: posnetek Street View, posnetek vmesnika z barvo
@@ -21,11 +24,12 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 const args = process.argv.slice(2);
-const opt = { vidno: false, slika: null, datoteka: null, vmesnik: path.join(__dirname, 'vmesnik', 'index.html') };
+const opt = { skrito: false, slika: null, datoteka: null, vmesnik: path.join(__dirname, 'vmesnik', 'index.html') };
 const naslovi = [];
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
-  if (a === '--vidno') opt.vidno = true;
+  if (a === '--skrito') opt.skrito = true;
+  else if (a === '--vidno') {} // privzeto
   else if (a === '--slika') opt.slika = args[++i];
   else if (a === '-f') opt.datoteka = args[++i];
   else if (a === '--vmesnik') opt.vmesnik = args[++i];
@@ -78,7 +82,8 @@ async function hisaKoordinate(page, mapsUrl) {
   return { lat: tocka[0], lng: tocka[1] };
 }
 
-const panoIzUrl = url => izUrl(url, /@(-?\d+\.\d+),(-?\d+\.\d+),3a/);
+// Street View URL: @lat,lng,<višina>a,<fov>y,<smer>h,<naklon>t ... !2e0 = Googlov posnetek, !2e10 = fotografija uporabnika
+const panoIzUrl = url => (/!2e10\b/.test(url) ? null : izUrl(url, /@(-?\d+\.\d+),(-?\d+\.\d+),[\d.]+a,[\d.]+y,[\d.]+h,[\d.]+t/));
 async function cakajPano(page, s = 20) {
   for (let i = 0; i < s * 2; i++) { const p = panoIzUrl(page.url()); if (p) return p; await page.waitForTimeout(500); }
   return null;
@@ -94,7 +99,7 @@ async function streetView(page, hisa, datoteka) {
     await page.goto(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${hisa.lat},${hisa.lng}`, { waitUntil: 'domcontentloaded' });
     await soglasje(page);
     pano = await cakajPano(page);
-    if (!pano) throw new Error('Na tem naslovu ni Street View posnetka.');
+    if (!pano) throw new Error('Na tem naslovu ni Googlovega Street View posnetka.');
     const h = smer(pano[0], pano[1], hisa.lat, hisa.lng);
     await page.goto(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${pano[0]},${pano[1]}&heading=${h.toFixed(1)}&pitch=8&fov=60`, { waitUntil: 'domcontentloaded' });
     await cakajPano(page);
@@ -106,7 +111,7 @@ async function streetView(page, hisa, datoteka) {
   await page.waitForTimeout(6000);    // naj se slike naložijo do konca
   // 3) posnemi sredino pogleda (tam je fasada; gumbi so ob robovih)
   const vp = page.viewportSize();
-  const clip = { x: Math.round(vp.width * 0.3), y: Math.round(vp.height * 0.3), width: Math.round(vp.width * 0.4), height: Math.round(vp.height * 0.35) };
+  const clip = { x: Math.round(vp.width * 0.2), y: Math.round(vp.height * 0.1), width: Math.round(vp.width * 0.6), height: Math.round(vp.height * 0.4) };
   await page.screenshot({ path: datoteka, clip });
   await page.screenshot({ path: datoteka.replace(/\.png$/, '_cel.png') });
   return { svUrl, heading, razdalja: d };
@@ -132,7 +137,7 @@ async function vmesnik(ui, naslov, slika) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: !opt.vidno, args: ['--lang=en-US'] });
+  const browser = await chromium.launch({ headless: opt.skrito, args: ['--lang=en-US'] });
   const ctx = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 } });
   const ui = await ctx.newPage();
   await ui.goto('file://' + path.resolve(opt.vmesnik));
@@ -159,7 +164,7 @@ async function vmesnik(ui, naslov, slika) {
       }
       const r = await (await vmesnik(ui, naslov, slika)).barva();
       const temno = r.hex.slice(1).match(/../g).every(x => parseInt(x, 16) < 24);
-      if (temno && sv) throw new Error('Street View je ostal črn (Google ni naložil slike). Poskusi znova z --vidno ali preveri povezavo: ' + sv.svUrl);
+      if (temno && sv) throw new Error('Street View je ostal črn (Google ni naložil slike). Zaženi brez --skrito (na strežniku z xvfb-run) ali preveri povezavo: ' + sv.svUrl);
       await ui.screenshot({ path: path.join(OUT, `${ime}_vmesnik.png`), fullPage: true });
       await ui.click('#save');
       console.log(`  4. BARVA FASADE: ${r.hex}  (${r.kako})`);
