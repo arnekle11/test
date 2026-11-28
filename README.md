@@ -1,5 +1,14 @@
 # Barva fasade iz Street View
 
+## Brez API ključa: `fasada.html`
+Odpri `fasada.html` v brskalniku (dvoklik na datoteko).
+1. Vpiši naslov in klikni **Odpri Street View**. Naslov se poišče na OpenStreetMap, nato se odpre Google Street View na tem mestu.
+2. Posnemi del fasade (Win+Shift+S / Cmd+Ctrl+Shift+4), se vrni na stran in pritisni Ctrl+V.
+3. Prikaže se prevladujoča barva v hex. S klikom na sliko odčitaš barvo na točno določenem mestu.
+4. **Shrani** jo doda na seznam, ki ga lahko preneseš kot CSV.
+
+## S ključem (samodejno): `facade_color.py`
+
 Vpišeš naslov, program poišče hišo na Google Street View, obrne kamero proti njej in vrne barvo fasade v hex.
 
 ## Namestitev
