@@ -20,7 +20,7 @@ NASLOVI = os.path.join(MAPA, 'naslovi.csv')
 BARVE = os.path.join(MAPA, 'barve.csv')
 REZ = os.path.join(KOREN, 'rezultati')
 REZ_CSV = os.path.join(REZ, 'rezultati.csv')
-POLJA = ['naslov', 'hex', 'opis', 'lat', 'lon', 'street_view', 'cas']
+POLJA = ['naslov', 'hex', 'zanesljivo', 'opis', 'lat', 'lon', 'street_view', 'cas']
 
 
 def preberi(pot):
@@ -84,7 +84,8 @@ def main():
             break
         paket = ostali[i:i + o.paket]
         t0 = time.time()
-        p = subprocess.run([*ukaz, *paket], capture_output=True, text=True, cwd=KOREN, timeout=60 * 60)
+        vhod = [f"{n}|{koord[n]['lat']}|{koord[n]['lon']}" for n in paket]
+        p = subprocess.run([*ukaz, *vhod], capture_output=True, text=True, cwd=KOREN, timeout=60 * 60)
         sv = sv_povezave()
         vrstice, ok = [], 0
         rezultat = {}
@@ -96,7 +97,8 @@ def main():
             h = rezultat.get(n, 'napaka')
             r = sv.get(n, {})
             k = koord.get(n, {})
-            vrstice.append([n, h, r.get('opis', ''), k.get('lat', ''), k.get('lon', ''), r.get('street_view', ''),
+            zan = 'da' if (h.startswith('#') and 'fasade' in r.get('opis', '')) else ('ne' if h.startswith('#') else '')
+            vrstice.append([n, h, zan, r.get('opis', ''), k.get('lat', ''), k.get('lon', ''), r.get('street_view', ''),
                             time.strftime('%Y-%m-%d %H:%M')])
             if h.startswith('#'):
                 ok += 1

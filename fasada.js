@@ -37,6 +37,8 @@ for (let i = 0; i < args.length; i++) {
   else naslovi.push(a);
 }
 if (opt.datoteka) naslovi.push(...fs.readFileSync(opt.datoteka, 'utf8').split(/\r?\n/).map(s => s.trim()).filter(Boolean));
+// vrstica je lahko "naslov|lat|lon" (npr. iz GURS) – potem kamero usmerimo na točne koordinate hiše
+const vnosi = naslovi.map(v => { const [n, la, lo] = v.split('|').map(x => x.trim()); return la && lo ? { naslov: n, lat: +la, lng: +lo } : { naslov: n }; });
 if (!naslovi.length) { console.error('Podaj naslov, npr.: node fasada.js "Prešernov trg 1, Ljubljana"'); process.exit(1); }
 
 const OUT = path.join(__dirname, 'rezultati');
@@ -91,11 +93,41 @@ async function cakajPano(page, s = 20) {
   return null;
 }
 
-async function streetView(page, hisa, datoteka) {
+async function streetView(page, hisa, datoteka, natancno = false, mapsUrl = null) {
   // 1) kot uporabnik: na kartici naslova klikni "Street View" – Google sam izbere panoramo in jo obrne proti hiši
+  //    (pri natančnih koordinatah preskočimo: Google pogosto ne pozna številk z dodatkom, npr. 1a -> odpre hišo 1)
   let pano = null;
   const gumb = page.locator('button[aria-label="Street View"], button[aria-label*="Street View" i]').first();
-  if (await gumb.isVisible().catch(() => false)) { await gumb.click(); pano = await cakajPano(page); }
+  if (natancno) {
+    // a) poišči koordinate hiše (žebljiček) in klikni predogled Street View spodaj desno
+    // b) rezerva: poišči naslov in klikni Street View na kartici kraja
+    const poti = [
+      [`https://www.google.com/maps/search/?api=1&query=${hisa.lat},${hisa.lng}`, 'last'],
+      [mapsUrl, 'first'],
+    ];
+    for (const [url, kateri] of poti) {
+      if (!url) continue;
+      await page.goto(url, { waitUntil: 'domcontentloaded' });
+      await soglasje(page);
+      const b = page.locator('button[aria-label="Street View"]')[kateri]();
+      await b.waitFor({ state: 'visible', timeout: 12000 }).catch(() => {});
+      if (!(await b.isVisible().catch(() => false))) continue;
+      await b.click();
+      pano = await cakajPano(page, 15);
+      if (pano && razdalja(pano[0], pano[1], hisa.lat, hisa.lng) <= 120) break;
+      pano = null;
+    }
+    if (!pano) throw new Error('Blizu hiše ni Googlovega Street View posnetka.');
+    const id = (decodeURIComponent(page.url()).match(/!1s([^!]+)!2e0/) || [])[1];
+    const dd = razdalja(pano[0], pano[1], hisa.lat, hisa.lng);
+    const h = smer(pano[0], pano[1], hisa.lat, hisa.lng);
+    // približaj: hiša (~14 m) naj zapolni pogled
+    const fov = Math.max(20, Math.min(75, 2 * Math.atan(7 / Math.max(dd, 1)) * 180 / Math.PI));
+    if (id) {
+      await page.goto(`https://www.google.com/maps/@?api=1&map_action=pano&pano=${encodeURIComponent(id)}&heading=${h.toFixed(1)}&pitch=3&fov=${fov.toFixed(0)}`, { waitUntil: 'domcontentloaded' });
+      await cakajPano(page);
+    }
+  } else if (await gumb.isVisible().catch(() => false)) { await gumb.click(); pano = await cakajPano(page); }
   // 2) rezerva: "rumeni možiček" na koordinatah hiše, kamero obrnemo sami
   if (!pano) {
     await page.goto(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${hisa.lat},${hisa.lng}`, { waitUntil: 'domcontentloaded' });
@@ -113,7 +145,9 @@ async function streetView(page, hisa, datoteka) {
   await page.waitForTimeout(6000);    // naj se slike naložijo do konca
   // 3) posnemi sredino pogleda (tam je fasada; gumbi so ob robovih)
   const vp = page.viewportSize();
-  const clip = { x: Math.round(vp.width * 0.2), y: Math.round(vp.height * 0.1), width: Math.round(vp.width * 0.6), height: Math.round(vp.height * 0.4) };
+  const clip = natancno  // kamera je usmerjena v hišo -> sredina pogleda; sicer zgornja sredina (nad pritličjem)
+    ? { x: Math.round(vp.width * 0.3), y: Math.round(vp.height * 0.38), width: Math.round(vp.width * 0.4), height: Math.round(vp.height * 0.36) }
+    : { x: Math.round(vp.width * 0.2), y: Math.round(vp.height * 0.1), width: Math.round(vp.width * 0.6), height: Math.round(vp.height * 0.4) };
   await page.screenshot({ path: datoteka, clip });
   await page.screenshot({ path: datoteka.replace(/\.png$/, '_cel.png') });
   return { svUrl, heading, razdalja: d };
@@ -150,7 +184,8 @@ async function vmesnik(ui, naslov, slika) {
   const esc = s => '"' + String(s ?? '').replace(/"/g, '""') + '"';
   let napake = 0;
 
-  for (const naslov of naslovi) {
+  for (const vnos of vnosi) {
+    const naslov = vnos.naslov;
     const ime = slug(naslov) || 'naslov';
     log(`\n▶ ${naslov}`);
     try {
@@ -158,10 +193,11 @@ async function vmesnik(ui, naslov, slika) {
       log('  1. vpisano v vmesnik, povezava:', v.mapsUrl);
       let slika = opt.slika, sv = null;
       if (!slika) {
-        const hisa = await hisaKoordinate(maps, v.mapsUrl);
+        const natancno = vnos.lat != null;
+        const hisa = natancno ? { lat: vnos.lat, lng: vnos.lng } : await hisaKoordinate(maps, v.mapsUrl);
         log(`  2. hiša na ${hisa.lat}, ${hisa.lng}`);
         slika = path.join(OUT, `${ime}_streetview.png`);
-        sv = await streetView(maps, hisa, slika);
+        sv = await streetView(maps, hisa, slika, natancno, v.mapsUrl);
         log(`  3. Street View: ${Math.round(sv.razdalja)} m od hiše, smer ${isNaN(sv.heading) ? '?' : Math.round(sv.heading)}° → ${path.relative(process.cwd(), slika)}`);
       }
       const r = await (await vmesnik(ui, naslov, slika)).barva();
