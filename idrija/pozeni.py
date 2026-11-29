@@ -81,7 +81,7 @@ def main():
     for i in range(0, len(ostali), o.paket):
         if (time.time() - zacetek) / 60 > o.minut:
             print('čas potekel – nadaljuj z novim zagonom', flush=True)
-            break
+            return
         paket = ostali[i:i + o.paket]
         t0 = time.time()
         vhod = [f"{n}|{koord[n]['lat']}|{koord[n]['lon']}" for n in paket]
