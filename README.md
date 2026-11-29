@@ -14,7 +14,20 @@ npm install
 npx playwright install chromium
 ```
 
-## Uporaba
+## Za agente (minimalni izpis)
+
+```
+node barva.js "Trubarjeva cesta 10, Ljubljana" "Glavni trg 1, Maribor"
+```
+```
+Trubarjeva cesta 10, Ljubljana: #B6A892
+Glavni trg 1, Maribor: #8D7C67
+```
+
+Ena vrstica na naslov, nič drugega (pri neuspehu `naslov: napaka`, izhodna koda 1).
+Naslove sprejme tudi po vrsticah na standardnem vhodu. Na Linuxu brez zaslona sam uporabi `xvfb-run`.
+
+## Uporaba (podroben izpis)
 
 ```
 node fasada.js "Slovenska cesta 50, Ljubljana"

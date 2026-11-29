@@ -24,11 +24,12 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 const args = process.argv.slice(2);
-const opt = { skrito: false, slika: null, datoteka: null, vmesnik: path.join(__dirname, 'vmesnik', 'index.html') };
+const opt = { tiho: false, skrito: false, slika: null, datoteka: null, vmesnik: path.join(__dirname, 'vmesnik', 'index.html') };
 const naslovi = [];
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--skrito') opt.skrito = true;
+  else if (a === '--tiho') opt.tiho = true;
   else if (a === '--vidno') {} // privzeto
   else if (a === '--slika') opt.slika = args[++i];
   else if (a === '-f') opt.datoteka = args[++i];
@@ -39,6 +40,7 @@ if (opt.datoteka) naslovi.push(...fs.readFileSync(opt.datoteka, 'utf8').split(/\
 if (!naslovi.length) { console.error('Podaj naslov, npr.: node fasada.js "Prešernov trg 1, Ljubljana"'); process.exit(1); }
 
 const OUT = path.join(__dirname, 'rezultati');
+const log = (...a) => { if (!opt.tiho) console.log(...a); };
 fs.mkdirSync(OUT, { recursive: true });
 const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 60);
 
@@ -150,35 +152,37 @@ async function vmesnik(ui, naslov, slika) {
 
   for (const naslov of naslovi) {
     const ime = slug(naslov) || 'naslov';
-    process.stdout.write(`\n▶ ${naslov}\n`);
+    log(`\n▶ ${naslov}`);
     try {
       const v = await vmesnik(ui, naslov, null);
-      console.log('  1. vpisano v vmesnik, povezava:', v.mapsUrl);
+      log('  1. vpisano v vmesnik, povezava:', v.mapsUrl);
       let slika = opt.slika, sv = null;
       if (!slika) {
         const hisa = await hisaKoordinate(maps, v.mapsUrl);
-        console.log(`  2. hiša na ${hisa.lat}, ${hisa.lng}`);
+        log(`  2. hiša na ${hisa.lat}, ${hisa.lng}`);
         slika = path.join(OUT, `${ime}_streetview.png`);
         sv = await streetView(maps, hisa, slika);
-        console.log(`  3. Street View: ${Math.round(sv.razdalja)} m od hiše, smer ${isNaN(sv.heading) ? '?' : Math.round(sv.heading)}° → ${path.relative(process.cwd(), slika)}`);
+        log(`  3. Street View: ${Math.round(sv.razdalja)} m od hiše, smer ${isNaN(sv.heading) ? '?' : Math.round(sv.heading)}° → ${path.relative(process.cwd(), slika)}`);
       }
       const r = await (await vmesnik(ui, naslov, slika)).barva();
       const temno = r.hex.slice(1).match(/../g).every(x => parseInt(x, 16) < 24);
       if (temno && sv) throw new Error('Street View je ostal črn (Google ni naložil slike). Zaženi brez --skrito (na strežniku z xvfb-run) ali preveri povezavo: ' + sv.svUrl);
       await ui.screenshot({ path: path.join(OUT, `${ime}_vmesnik.png`), fullPage: true });
       await ui.click('#save');
-      console.log(`  4. BARVA FASADE: ${r.hex}  (${r.kako})`);
-      console.log(`     druge barve: ${r.paleta.join(', ')}`);
-      if (sv) console.log(`     preveri sam: ${sv.svUrl}`);
+      log(`  4. BARVA FASADE: ${r.hex}  (${r.kako})`);
+      log(`     druge barve: ${r.paleta.join(', ')}`);
+      if (sv) log(`     preveri sam: ${sv.svUrl}`);
+      if (opt.tiho) console.log(`${naslov}: ${r.hex}`);
       fs.appendFileSync(csv, [esc(naslov), r.hex, esc(r.kako), esc(sv?.svUrl || opt.slika)].join(',') + '\n');
     } catch (e) {
       napake++;
-      console.log('  ✗ napaka:', e.message.split('\n')[0]);
+      if (opt.tiho) console.log(`${naslov}: napaka`);
+      log('  ✗ napaka:', e.message.split('\n')[0]);
       if (maps) await maps.screenshot({ path: path.join(OUT, `${ime}_napaka.png`) }).catch(() => {});
     }
   }
   await ui.screenshot({ path: path.join(OUT, 'seznam.png'), fullPage: true });
-  console.log(`\nRezultati: ${path.relative(process.cwd(), csv)}`);
+  log(`\nRezultati: ${path.relative(process.cwd(), csv)}`);
   await browser.close();
   process.exit(napake ? 1 : 0);
 })();
